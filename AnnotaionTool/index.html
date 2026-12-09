@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; form-action 'none'; base-uri 'none'">
+  <title>Chart DensePose Annotation Tool</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="core.js"></script>
+  <script defer src="examples/demo.js"></script>
+  <script defer src="examples/demo_mesh.js"></script>
+  <script defer src="local/smpl-mesh.js"></script>
+  <script defer src="mesh_view.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">⊕</span><h1>Chart DensePose <span>Annotation Tool</span></h1></div>
+    <div class="annotation-progress">
+      <label id="annotation-progress-label" for="annotation-progress">Completion: 0%</label>
+      <progress id="annotation-progress" max="1" value="0"></progress>
+    </div>
+    <div class="actions">
+      <button id="save-project">Save Progress as JSON</button>
+      <button id="open-project">Load Progress from JSON</button>
+    </div>
+  </header>
+  <main>
+    <aside class="library">
+      <div class="library-head"><h2>Images</h2><span class="count" id="image-count">0</span></div>
+      <button id="open-image-folder" class="accent wide">Open Image Folder</button>
+      <ul id="image-list" class="image-list" aria-label="Project images"></ul>
+      <div class="annotation-modes" role="group" aria-label="Annotation modes">
+        <button id="draw-box" class="annotation-mode">Draw Bounding Box</button>
+        <button id="mark-mask" class="annotation-mode" aria-controls="mask-editor">Edit Mask</button>
+        <div class="mask-tools">
+          <label><input type="checkbox" id="show-mask" checked> Show mask overlay</label>
+          <div id="mask-editor" hidden>
+            <div class="mask-edit-buttons" role="group" aria-label="Edit person mask">
+              <button id="mask-brush">Brush</button>
+              <button id="mask-erase">Eraser</button>
+              <button id="mask-polygon">Polygon</button>
+              <button id="mask-grayscale" aria-controls="mask-grayscale-controls">Grayscale Threshold</button>
+            </div>
+            <div id="mask-size-controls" class="mask-options" hidden>
+              <label for="mask-size">Diameter <output id="mask-size-value">16</output> px</label>
+              <input id="mask-size" type="range" min="1" max="100" value="16">
+            </div>
+            <div id="mask-polygon-controls" class="mask-options" hidden>
+              <label for="mask-polygon-operation">Operation</label>
+              <select id="mask-polygon-operation"><option value="add">Add to mask</option><option value="erase">Erase from mask</option></select>
+              <button id="mask-close">Close Polygon</button>
+            </div>
+            <form id="mask-grayscale-controls" class="mask-options" hidden>
+              <label for="mask-threshold">Threshold</label>
+              <input id="mask-threshold" type="number" min="0" max="255" step="1" value="10" required>
+              <label for="mask-threshold-direction">Foreground pixels</label>
+              <select id="mask-threshold-direction">
+                <option value="above">Above threshold</option>
+                <option value="below">Below threshold</option>
+              </select>
+              <button id="mask-generate" type="submit">Generate Mask</button>
+            </form>
+          </div>
+        </div>
+        <button id="mark-points" class="annotation-mode">Mark Correspondences</button>
+      </div>
+    </aside>
+    <div class="studio">
+      <div class="view-grid">
+        <section class="panel" aria-labelledby="target-heading">
+          <div class="panel-head"><div><h2 id="target-heading">Character Image</h2><span id="image-info" class="muted">No image folder open</span></div></div>
+          <div class="select-row">
+            <span id="frame-info">No bounding box</span>
+            <div id="box-edges" class="box-edges" role="group" aria-label="Bounding box adjustment handles" hidden>
+              <button id="box-whole" data-box-edge="">Whole box</button>
+              <button id="box-left" data-box-edge="left">Left</button>
+              <button id="box-right" data-box-edge="right">Right</button>
+              <button id="box-top" data-box-edge="top">Top</button>
+              <button id="box-bottom" data-box-edge="bottom">Bottom</button>
+            </div>
+          </div>
+          <div class="viewport" id="target-wrap">
+            <canvas id="target" aria-label="Character image canvas"></canvas>
+            <div id="target-empty" class="empty"><strong>Open Image Folder</strong><span>Supports PNG, JPEG, and WebP</span></div>
+            <div id="box-actions" class="box-actions" role="group" aria-label="Bounding box actions" hidden>
+              <button id="confirm-box" class="accent">Confirm</button>
+              <button id="cancel-box">Cancel</button>
+            </div>
+          </div>
+          <div class="panel-foot"><span id="target-mode">Scroll to zoom · Right-drag to pan</span><div class="zoom">
+            <button id="target-out" aria-label="Zoom out of character image">−</button><output id="target-zoom">100%</output>
+            <button id="target-in" aria-label="Zoom in on character image">＋</button><button id="target-fit">Fit</button>
+          </div></div>
+        </section>
+        <section class="panel" aria-labelledby="reference-heading">
+          <div class="panel-head"><div><h2 id="reference-heading">Body Reference</h2><span id="pack-name" class="muted">Loading 3D reference…</span></div>
+            <div class="actions reference-actions">
+              <label>View <select id="angle"></select></label>
+              <span class="test-label" id="test-label">Test only</span>
+            </div>
+          </div>
+          <div class="select-row focus-row">
+            <span id="part-label">Focus</span>
+            <div id="parts" class="focus-buttons" role="group" aria-labelledby="part-label"></div>
+          </div>
+          <div class="viewport">
+            <canvas id="mesh-drawing" aria-hidden="true"></canvas>
+            <canvas id="mesh-reference" aria-label="3D body reference. Drag to rotate and click the surface to mark a point."></canvas>
+          </div>
+          <div class="panel-foot"><span>Drag to rotate · Scroll to zoom · Right-drag to pan</span><div class="zoom">
+            <button id="reference-out" aria-label="Zoom out of 3D reference">−</button><output id="reference-zoom">100%</output>
+            <button id="reference-in" aria-label="Zoom in on 3D reference">＋</button><button id="reference-fit">Fit</button>
+          </div></div>
+        </section>
+      </div>
+      <div id="message" class="message" role="status" aria-live="polite">Open an image folder, then choose an annotation mode in the sidebar.</div>
+      <section class="points panel" aria-labelledby="points-heading">
+        <div class="panel-head points-head"><div class="section-title"><h2 id="points-heading">Correspondences</h2><span id="point-count" class="count">0</span></div>
+          <div class="actions"><button id="edit-target">Move Image Point</button><button id="edit-ref">Move Reference Point</button>
+            <button id="delete-point">Delete Point</button><button id="undo">Undo</button></div>
+        </div>
+        <div id="outside-list" class="outside" hidden></div>
+        <div class="table-wrap">
+          <table><thead><tr><th>ID</th><th>Image Coordinates</th><th>Reference</th><th>I</th><th>U</th><th>V</th><th>Status</th></tr></thead>
+          <tbody id="points-list"></tbody></table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <input id="image-folder" type="file" webkitdirectory multiple hidden>
+  <input id="project-file" type="file" accept=".json,application/json" hidden>
+</body>
+</html>
